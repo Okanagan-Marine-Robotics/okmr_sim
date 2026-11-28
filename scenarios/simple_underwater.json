@@ -1,0 +1,103 @@
+{
+  "name": "okmr_simple_underwater",
+  "world": "SimpleUnderwater",
+  "package_name": "Ocean",
+  "main_agent": "ogopogo",
+  "ticks_per_sec": 200,
+  "frames_per_sec": true,
+  "window_width": 1280,
+  "window_height": 720,
+  "agents": [
+    {
+      "agent_name": "ogopogo",
+      "agent_type": "HoveringAUV",
+      "control_scheme": 0,
+      "location": [0.0, 0.0, -2.0],
+      "rotation": [0.0, 0.0, 0.0],
+      "sensors": [
+        {
+          "sensor_type": "DVLSensor",
+          "sensor_name": "DVL",
+          "socket": "DVLSocket",
+          "Hz": 8,
+          "configuration": {
+            "Elevation": 22.5,
+            "DebugLines": false,
+            "VelSigma": 0.005,
+            "ReturnRange": true,
+            "MaxRange": 50,
+            "RangeSigma": 0.005
+          }
+        },
+        {
+          "sensor_type": "IMUSensor",
+          "sensor_name": "IMU",
+          "socket": "IMUSocket",
+          "Hz": 200,
+          "configuration": {
+            "AccelSigma": 0.005,
+            "AngVelSigma": 0.005,
+            "ReturnBias": false
+          }
+        },
+        {
+          "sensor_type": "DepthSensor",
+          "sensor_name": "Depth",
+          "socket": "DepthSocket",
+          "Hz": 8,
+          "configuration": {
+            "Sigma": 0.01
+          }
+        },
+        {
+          "sensor_type": "RGBCamera",
+          "sensor_name": "FrontColor",
+          "location": [0.35, 0.0, 0.05],
+          "rotation": [0.0, 0.0, 0.0],
+          "Hz": 15,
+          "configuration": {
+            "CaptureWidth": 640,
+            "CaptureHeight": 480,
+            "FovAngle": 80.0
+          }
+        },
+        {
+          "sensor_type": "DepthCamera",
+          "sensor_name": "FrontDepth",
+          "location": [0.35, 0.0, 0.05],
+          "rotation": [0.0, 0.0, 0.0],
+          "Hz": 15,
+          "configuration": {
+            "CaptureWidth": 640,
+            "CaptureHeight": 480,
+            "FovAngle": 80.0
+          }
+        },
+        {
+          "sensor_type": "RGBCamera",
+          "sensor_name": "BottomColor",
+          "location": [0.0, 0.0, -0.15],
+          "rotation": [0.0, -90.0, 0.0],
+          "Hz": 15,
+          "configuration": {
+            "CaptureWidth": 640,
+            "CaptureHeight": 480,
+            "FovAngle": 80.0
+          }
+        },
+        {
+          "sensor_type": "DepthCamera",
+          "sensor_name": "BottomDepth",
+          "location": [0.0, 0.0, -0.15],
+          "rotation": [0.0, -90.0, 0.0],
+          "Hz": 15,
+          "configuration": {
+            "CaptureWidth": 640,
+            "CaptureHeight": 480,
+            "FovAngle": 80.0
+          }
+        }
+      ]
+    }
+  ]
+}
