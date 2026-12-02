@@ -1,34 +1,110 @@
 # okmr_sim
 
-HoloOcean 2.4 bridge for the Ogopogo stack. The vehicle is the stock HoveringAUV: eight thrusters, a DVL, an IMU, a depth sensor, and front and bottom color and depth cameras.
+Unity-based underwater simulator bridge for the Ogopogo stack.
 
-The node subscribes to `/motor_thrust` and publishes the topics the rest of the stack already uses:
+This branch replaces the HoloOcean implementation with a Unity 6 project stored in
+`unity/OgopogoSim`. The first milestone is motion-first: `/motor_thrust` actuates a
+rigidbody Ogopogo model in Unity, and the ROS bridge publishes simulated IMU and DVL data.
 
-- `/dvl` (`okmr_msgs/Dvl`, frame `dvl`)
-- `/ogopogo/front/imu` (`sensor_msgs/Imu`, frame `front_imu_optical_frame`)
-- `/ogopogo/front/color/image_raw` and `/ogopogo/front/depth/image_rect_raw`
-- `/ogopogo/bottom/color/image_raw` and `/ogopogo/bottom/depth/image_rect_raw`
+The camera pipeline from the old HoloOcean bridge is not part of the first milestone.
 
-Matching `camera_info` topics are published beside each image. Depth images are `32FC1` meters. Color images are `bgr8`.
+## What is implemented
 
-## Install HoloOcean
+- Unity rigidbody vehicle with collisions
+- simple fully-submerged buoyancy and hydrodynamic damping
+- eight Newton-commanded thrusters in Ogopogo `MotorThrust` order
+- MARUS-compatible gRPC transport, vendored and pinned
+- `/ogopogo/front/imu` as `sensor_msgs/Imu`
+- `/dvl` as `okmr_msgs/Dvl`
+- flat-pool synthesized DVL beam distances for early motion testing
 
-The client and the Ocean worlds are not in this repo. Link a GitHub account to Epic Games, then from a machine with a Vulkan GPU:
+The first version deliberately does not stream Unity TF. The existing static transforms in
+`okmr_navigation` remain the source of the `front_imu_optical_frame`, `base_link`, and `dvl` tree.
+
+## Prerequisites
+
+System tools:
+
+- Unity Hub
+- Unity `6000.5.11f1`
+- Git LFS
+
+ROS dependencies:
 
 ```bash
-./scripts/install_holoocean.sh
+sudo apt install python3-grpcio python3-protobuf
 ```
 
-The script clones `byu-holoocean/HoloOcean` at tag `v2.4.0` (override with `HOLOOCEAN_REF`) into `~/holoocean` (override with `HOLOOCEAN_DIR`), installs the Python client, and downloads the Ocean package. That download is several gigabytes.
+If the Unity project needs LFS assets, run `git lfs pull` after cloning. The MARUS core package
+uses LFS for `MathNet.Numerics.dll`; this repository tracks it through Git LFS as well.
 
-HoloOcean needs a GPU even when the viewport is hidden. There is no CPU-only mode.
+## Build the ROS package
+
+```bash
+cd ros2_ws
+colcon build --packages-select okmr_sim
+source install/setup.bash
+```
+
+## Generate the Unity scene
+
+Open `unity/OgopogoSim` in Unity `6000.5.11f1`. Package resolution can take a while on the first open.
+Then run the menu item:
+
+```text
+Okmr > Create Motion Test Scene
+```
+
+Alternatively, from a terminal:
+
+```bash
+/Applications/Unity/Hub/Editor/6000.5.11f1/Unity.app/Contents/MacOS/Unity   -batchmode   -projectPath ros2_ws/src/okmr_sim/unity/OgopogoSim   -executeMethod OkmrSim.EditorTools.OkmrSceneBootstrap.CreateMotionTestScene   -quit
+```
+
+The generated scene is `Assets/Okmr/Scenes/MotionTest.unity`. It contains a greybox Ogopogo,
+pool floor and walls, a ROS connection object, IMU/depth/DVL streaming components, and eight thrusters.
 
 ## Run
+
+Start the ROS-side server:
 
 ```bash
 ros2 launch okmr_sim sim.launch.py
 ```
 
-`show_viewport:=false` hides the window. The scenario is `scenarios/simple_underwater.json` (the Ocean `SimpleUnderwater` world). The vehicle starts at 2 m depth. Stock worlds do not include a RoboSub gate.
+Then press Play in the Unity scene. On macOS with ROS inside Docker or a devcontainer, the container
+must publish or forward port `30052`. The Unity `ROS Connection` object currently targets
+`127.0.0.1:30052`.
 
-Thruster commands are reordered from `MotorThrust` (`fli, fri, bli, bri, flo, fro, blo, bro`) into HoveringAUV control scheme 0 and clamped to ±7 N. Commands older than one second are replaced with zeros.
+Useful checks:
+
+```bash
+ros2 topic hz /ogopogo/front/imu
+ros2 topic hz /dvl
+ros2 topic echo /dvl
+```
+
+To command vertical thrust manually, publish eight Newton values in the normal order:
+`fli, fri, bli, bri, flo, fro, blo, bro`.
+
+## Coordinate conventions
+
+Unity vehicle-body axes are x right, y up, z forward. ROS body axes are x forward, y left, z up.
+The gRPC payload converts Unity body vectors into ROS forward-left-up. `okmr_sim` then converts
+forward-left-up IMU vectors into the RealSense optical frame expected by navigation:
+x right, y down, z forward.
+
+## Current limitations
+
+- No RGB or depth-camera output yet.
+- DVL beam distances are synthesized for a flat pool floor, not raycast.
+- No water currents, waves, added mass, or full Fossen hydrodynamics yet.
+- IMU orientation is marked unavailable with covariance `-1`; navigation currently uses acceleration
+  and angular velocity.
+- No lockstep `/clock` or `use_sim_time` integration yet.
+- Unity Editor validation is manual until CI has a Unity license/test runner setup.
+
+## Third-party code
+
+Selected MARUS 2.0 packages and generated protobuf files are vendored under Apache-2.0.
+See `THIRD_PARTY_NOTICES.md` for exact upstream revisions.

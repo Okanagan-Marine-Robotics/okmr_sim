@@ -1,0 +1,18 @@
+{
+  "name": "com.marus2.sensors",
+  "version": "1.0.0",
+  "displayName": "MARUS2 Sensors",
+  "description": "Sensor modules for MARUS2.",
+  "unity": "6000.5",
+  "unityRelease": "11f1",
+  "dependencies": {
+    "com.marus2.core": "1.0.0",
+    "com.marus2.proto": "1.0.0",
+    "com.unity.ugui": "2.0.0"
+  },
+  "author": {
+    "name": "LABUST",
+    "url": "http://labust.fer.hr/"
+  }
+
+}

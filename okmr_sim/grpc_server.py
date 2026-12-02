@@ -1,0 +1,104 @@
+"""Minimal MARUS-compatible gRPC server used by the Unity simulator."""
+
+import os
+import sys
+import time
+
+# MARUS currently ships pre-3.19-style generated protobuf Python. Pure-Python protobuf
+# keeps those files compatible with both older ROS system packages and newer protobuf releases.
+# The messages streamed here are small, so the pure-Python parser is not a meaningful cost.
+os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
+from concurrent import futures
+
+MAX_MESSAGE_LENGTH = 100 * 1024 * 1024
+
+
+def ensure_proto_path():
+    proto_dir = os.path.join(os.path.dirname(__file__), "marus2_proto")
+    if proto_dir not in sys.path:
+        sys.path.insert(0, proto_dir)
+    return proto_dir
+
+
+ensure_proto_path()
+
+try:
+    import grpc
+    import ping_pb2
+    import ping_pb2_grpc
+    import remote_control_pb2
+    import remote_control_pb2_grpc
+    import sensor_streaming_pb2_grpc
+    import std_pb2
+except ImportError as exc:  # pragma: no cover - depends on ROS system packages
+    raise RuntimeError(
+        "okmr_sim requires python3-grpcio and python3-protobuf. "
+        "Install the ROS package dependencies with rosdep before launching."
+    ) from exc
+
+
+class PingService(ping_pb2_grpc.PingServicer):
+    def Ping(self, request, context):
+        response = ping_pb2.PingMsg()
+        response.value = 1
+        return response
+
+
+class SensorStreamingService(sensor_streaming_pb2_grpc.SensorStreamingServicer):
+    def __init__(self, imu_callback=None, depth_callback=None, dvl_callback=None):
+        self._imu_callback = imu_callback
+        self._depth_callback = depth_callback
+        self._dvl_callback = dvl_callback
+
+    def StreamImuSensor(self, request_iterator, context):
+        for request in request_iterator:
+            if self._imu_callback is not None:
+                self._imu_callback(request)
+        return std_pb2.Empty()
+
+    def StreamDepthSensor(self, request_iterator, context):
+        for request in request_iterator:
+            if self._depth_callback is not None:
+                self._depth_callback(request)
+        return std_pb2.Empty()
+
+    def StreamDvlSensor(self, request_iterator, context):
+        for request in request_iterator:
+            if self._dvl_callback is not None:
+                self._dvl_callback(request)
+        return std_pb2.Empty()
+
+
+class RemoteControlService(remote_control_pb2_grpc.RemoteControlServicer):
+    def __init__(self, command_provider, rate_hz=50.0):
+        self._command_provider = command_provider
+        self._period = 1.0 / max(1.0, float(rate_hz))
+
+    def ApplyForce(self, request, context):
+        while context.is_active():
+            forces = self._command_provider()
+            array = std_pb2.Float32Array()
+            array.data.extend(float(value) for value in forces)
+            yield remote_control_pb2.ForceResponse(success=True, pwm=array)
+            time.sleep(self._period)
+
+
+def create_grpc_server(bind_address, port, command_provider, imu_callback, depth_callback, dvl_callback, remote_rate_hz):
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=16),
+        options=[
+            ("grpc.max_send_message_length", MAX_MESSAGE_LENGTH),
+            ("grpc.max_receive_message_length", MAX_MESSAGE_LENGTH),
+        ],
+    )
+    ping_pb2_grpc.add_PingServicer_to_server(PingService(), server)
+    sensor_streaming_pb2_grpc.add_SensorStreamingServicer_to_server(
+        SensorStreamingService(imu_callback, depth_callback, dvl_callback), server
+    )
+    remote_control_pb2_grpc.add_RemoteControlServicer_to_server(
+        RemoteControlService(command_provider, remote_rate_hz), server
+    )
+    bound_port = server.add_insecure_port(f"{bind_address}:{int(port)}")
+    if bound_port == 0:
+        raise RuntimeError(f"Could not bind gRPC server to {bind_address}:{int(port)}")
+    return server

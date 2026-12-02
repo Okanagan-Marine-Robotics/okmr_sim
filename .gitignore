@@ -2,3 +2,27 @@ __pycache__/
 *.pyc
 .pytest_cache/
 *.egg-info/
+
+# Unity generated content
+unity/**/Library/
+unity/**/Temp/
+unity/**/Logs/
+unity/**/Obj/
+unity/**/obj/
+unity/**/UserSettings/
+unity/**/Build/
+unity/**/Builds/
+unity/**/build/
+unity/**/builds/
+unity/**/.vs/
+unity/**/.idea/
+unity/**/*.csproj
+unity/**/*.sln
+unity/**/*.user
+unity/**/*.userprefs
+unity/**/unityversion.txt
+unity/**/crashlytics-build.properties
+
+# OS/editor noise
+.DS_Store
+.vscode/
