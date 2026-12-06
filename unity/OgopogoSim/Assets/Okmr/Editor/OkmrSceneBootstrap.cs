@@ -6,6 +6,7 @@ using OkmrSim.Sensors;
 using OkmrSim.Vehicle;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditorInternal;
 using UnityEngine;
 
 namespace OkmrSim.EditorTools
@@ -90,7 +91,13 @@ namespace OkmrSim.EditorTools
             ros.serverPort = 30052;
             ros.DisplayTf = false;
 
+            if (!System.Linq.Enumerable.Contains(InternalEditorUtility.tags, "Vehicle"))
+            {
+                InternalEditorUtility.AddTag("Vehicle");
+            }
+
             var vehicle = new GameObject("Ogopogo");
+            vehicle.tag = "Vehicle";
             vehicle.transform.position = new Vector3(0.0f, -1.0f, 0.0f);
 
             var body = vehicle.AddComponent<Rigidbody>();

@@ -4,6 +4,8 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Okmr/Scenes/MotionTest.unity
+    guid: 2bd435ec1a18e445b884d53046f42d8a
   m_configObjects: {}
-  m_UseUCBPForAssetBundles: 0

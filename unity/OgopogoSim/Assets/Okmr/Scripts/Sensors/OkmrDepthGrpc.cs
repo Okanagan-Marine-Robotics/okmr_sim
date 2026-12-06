@@ -5,6 +5,7 @@ using Sensorstreaming;
 using Std;
 using UnityEngine;
 using static Sensorstreaming.SensorStreaming;
+using ProtoPose = Geometry.Pose;
 using ProtoQuaternion = Geometry.Quaternion;
 
 namespace OkmrSim.Sensors
@@ -35,7 +36,7 @@ namespace OkmrSim.Sensors
                     },
                     Pose = new PoseWithCovariance
                     {
-                        Pose = new Pose
+                        Pose = new ProtoPose
                         {
                             Position = new Point { X = 0.0, Y = 0.0, Z = sensor.depth },
                             Orientation = new ProtoQuaternion { W = 1.0 }
