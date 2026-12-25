@@ -46,6 +46,8 @@ def test_grpc_server_loopback():
     depth_messages = []
     dvl_messages = []
     pose_messages = []
+    sonar_messages = []
+    camera_messages = []
     port = _unused_port()
     server = create_grpc_server(
         "127.0.0.1",
@@ -56,6 +58,8 @@ def test_grpc_server_loopback():
         dvl_messages.append,
         20.0,
         pose_callback=pose_messages.append,
+        sonar_callback=sonar_messages.append,
+        camera_callback=camera_messages.append,
     )
     server.start()
     try:
@@ -82,9 +86,23 @@ def test_grpc_server_loopback():
         sensors.StreamDepthSensor(iter([sensor_streaming_pb2.DepthStreamingRequest(address="ogopogo/depth_raw")]), timeout=2.0)
         sensors.StreamDvlSensor(iter([sensor_streaming_pb2.DvlStreamingRequest(address="ogopogo/dvl_raw")]), timeout=2.0)
         sensors.StreamPoseSensor(iter([sensor_streaming_pb2.PoseStreamingRequest(address="ogopogo/ground_truth_pose")]), timeout=2.0)
+        sonar_request = sensor_streaming_pb2.PointCloudStreamingRequest(address="ogopogo/dvl_beams")
+        sonar_request.data.points.add(x=0.0, y=0.0, z=-2.0)
+        sensors.StreamSonarSensor(iter([sonar_request]), timeout=2.0)
+        camera_request = sensor_streaming_pb2.CameraStreamingRequest(address="ogopogo/front/color")
+        camera_request.image.width = 1
+        camera_request.image.height = 1
+        camera_request.image.encoding = "rgb8"
+        camera_request.image.step = 3
+        camera_request.image.data = b"abc"
+        sensors.StreamCameraSensor(iter([camera_request]), timeout=2.0)
         assert len(imu_messages) == 1
         assert len(depth_messages) == 1
         assert len(dvl_messages) == 1
         assert len(pose_messages) == 1
+        assert len(sonar_messages) == 1
+        assert len(camera_messages) == 1
+        assert len(sonar_messages[0].data.points) == 1
+        assert camera_messages[0].image.data == b"abc"
     finally:
         server.stop(grace=0.1)

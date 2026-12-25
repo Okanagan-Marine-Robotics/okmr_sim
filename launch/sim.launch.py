@@ -34,9 +34,14 @@ def generate_launch_description():
                 description="Zero simulated thrust after this many seconds without /motor_thrust",
             ),
             DeclareLaunchArgument(
-                "pool_floor_depth_m",
-                default_value="3.0",
-                description="Flat pool floor depth used to synthesize initial DVL beam distances",
+                "front_hfov_deg",
+                default_value="62.0",
+                description="Horizontal field of view of the simulated front camera",
+            ),
+            DeclareLaunchArgument(
+                "bottom_hfov_deg",
+                default_value="62.0",
+                description="Horizontal field of view of the simulated bottom camera",
             ),
             Node(
                 package="okmr_sim",
@@ -56,8 +61,11 @@ def generate_launch_description():
                         "command_timeout_s": ParameterValue(
                             LaunchConfiguration("command_timeout_s"), value_type=float
                         ),
-                        "pool_floor_depth_m": ParameterValue(
-                            LaunchConfiguration("pool_floor_depth_m"), value_type=float
+                        "front_hfov_deg": ParameterValue(
+                            LaunchConfiguration("front_hfov_deg"), value_type=float
+                        ),
+                        "bottom_hfov_deg": ParameterValue(
+                            LaunchConfiguration("bottom_hfov_deg"), value_type=float
                         ),
                     }
                 ],

@@ -4,9 +4,8 @@ Unity-based underwater simulator bridge for the Ogopogo stack.
 
 This branch replaces the HoloOcean implementation with a Unity 6 project stored in
 `unity/OgopogoSim`. The first milestone is motion-first: `/motor_thrust` actuates a
-rigidbody Ogopogo model in Unity, and the ROS bridge publishes simulated IMU and DVL data.
-
-The camera pipeline from the old HoloOcean bridge is not part of the first milestone.
+rigidbody Ogopogo model in Unity, and the ROS bridge publishes simulated IMU, DVL,
+ground-truth, and RealSense-style camera data.
 
 ## What is implemented
 
@@ -16,7 +15,9 @@ The camera pipeline from the old HoloOcean bridge is not part of the first miles
 - MARUS-compatible gRPC transport, vendored and pinned
 - `/ogopogo/front/imu` as `sensor_msgs/Imu`
 - `/dvl` as `okmr_msgs/Dvl`
-- flat-pool synthesized DVL beam distances for early motion testing
+- raycast DVL beam distances
+- `/okmr_sim/ground_truth` as `nav_msgs/Odometry`
+- front and bottom colour/depth image streams with matching camera info
 
 The first version deliberately does not stream Unity TF. The existing static transforms in
 `okmr_navigation` remain the source of the `front_imu_optical_frame`, `base_link`, and `dvl` tree.
@@ -34,6 +35,10 @@ ROS dependencies:
 ```bash
 sudo apt install python3-grpcio python3-protobuf
 ```
+
+Use the apt protobuf package rather than a newer pip-installed protobuf. The vendored MARUS
+protobuf bindings require protobuf 4.x for the fast cpp parser; the pure-Python compatibility
+fallback is too slow for the camera streams.
 
 If the Unity project needs LFS assets, run `git lfs pull` after cloning. The MARUS core package
 uses LFS for `MathNet.Numerics.dll`; this repository tracks it through Git LFS as well.
@@ -62,7 +67,8 @@ Alternatively, from a terminal:
 ```
 
 The generated scene is `Assets/Okmr/Scenes/MotionTest.unity`. It contains a greybox Ogopogo,
-pool floor and walls, a ROS connection object, IMU/depth/DVL streaming components, and eight thrusters.
+pool floor and walls, a ROS connection object, IMU/depth/DVL streaming components,
+front and bottom cameras, ground-truth streaming, and eight thrusters.
 
 ## Run
 
@@ -82,6 +88,8 @@ Useful checks:
 ros2 topic hz /ogopogo/front/imu
 ros2 topic hz /dvl
 ros2 topic echo /dvl
+ros2 topic hz /ogopogo/front/color/image_raw
+ros2 topic hz /ogopogo/front/depth/image_rect_raw
 ```
 
 To command vertical thrust manually, publish eight Newton values in the normal order:
@@ -105,8 +113,6 @@ x right, y down, z forward.
 
 ## Current limitations
 
-- No RGB or depth-camera output yet.
-- DVL beam distances are synthesized for a flat pool floor, not raycast.
 - No water currents, waves, added mass, or full Fossen hydrodynamics yet.
 - IMU orientation is marked unavailable with covariance `-1`; navigation currently uses acceleration
   and angular velocity.

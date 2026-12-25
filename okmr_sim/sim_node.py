@@ -9,9 +9,10 @@ from nav_msgs.msg import Odometry
 from okmr_msgs.msg import Dvl, MotorThrust
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import FluidPressure, Imu
+from sensor_msgs.msg import CameraInfo, FluidPressure, Imu, Image as RosImage
 
-from okmr_sim.dvl_assembler import flat_floor_beam_distances, pressure_dbar
+from okmr_sim.camera_model import pinhole_model
+from okmr_sim.dvl_assembler import beam_distances_from_flu_points, pressure_dbar
 from okmr_sim.frame_conversions import body_flu_to_optical
 from okmr_sim.ground_truth import (
     unity_body_angular_to_flu,
@@ -31,7 +32,8 @@ class UnitySim(Node):
         self.declare_parameter("vehicle_name", "ogopogo")
         self.declare_parameter("remote_control_rate_hz", 50.0)
         self.declare_parameter("command_timeout_s", 1.0)
-        self.declare_parameter("pool_floor_depth_m", 3.0)
+        self.declare_parameter("front_hfov_deg", 62.0)
+        self.declare_parameter("bottom_hfov_deg", 62.0)
         self.declare_parameter("water_temperature_c", 15.0)
         self.declare_parameter("speed_of_sound_m_s", 1480.0)
         self.declare_parameter("battery_voltage_v", 16.0)
@@ -40,7 +42,8 @@ class UnitySim(Node):
         self._grpc_port = int(self.get_parameter("grpc_port").value)
         self._remote_rate_hz = float(self.get_parameter("remote_control_rate_hz").value)
         self._command_timeout_s = float(self.get_parameter("command_timeout_s").value)
-        self._pool_floor_depth_m = float(self.get_parameter("pool_floor_depth_m").value)
+        self._front_hfov_deg = float(self.get_parameter("front_hfov_deg").value)
+        self._bottom_hfov_deg = float(self.get_parameter("bottom_hfov_deg").value)
         self._water_temperature_c = float(self.get_parameter("water_temperature_c").value)
         self._speed_of_sound_m_s = float(self.get_parameter("speed_of_sound_m_s").value)
         self._battery_voltage_v = float(self.get_parameter("battery_voltage_v").value)
@@ -49,6 +52,32 @@ class UnitySim(Node):
         self._imu_pub = self.create_publisher(Imu, "/ogopogo/front/imu", imu_qos)
         self._dvl_pub = self.create_publisher(Dvl, "/dvl", 10)
         self._ground_truth_pub = self.create_publisher(Odometry, "/okmr_sim/ground_truth", 10)
+        self._camera_routes = {
+            "ogopogo/front/color": self._make_camera_route(
+                "/ogopogo/front/color/image_raw",
+                "/ogopogo/front/color/camera_info",
+                "front_color_optical_frame",
+                self._front_hfov_deg,
+            ),
+            "ogopogo/front/depth": self._make_camera_route(
+                "/ogopogo/front/depth/image_rect_raw",
+                "/ogopogo/front/depth/camera_info",
+                "front_depth_optical_frame",
+                self._front_hfov_deg,
+            ),
+            "ogopogo/bottom/color": self._make_camera_route(
+                "/ogopogo/bottom/color/image_raw",
+                "/ogopogo/bottom/color/camera_info",
+                "bottom_color_optical_frame",
+                self._bottom_hfov_deg,
+            ),
+            "ogopogo/bottom/depth": self._make_camera_route(
+                "/ogopogo/bottom/depth/image_rect_raw",
+                "/ogopogo/bottom/depth/camera_info",
+                "bottom_depth_optical_frame",
+                self._bottom_hfov_deg,
+            ),
+        }
         self.create_subscription(MotorThrust, "/motor_thrust", self._on_thrust, 10)
 
         self._command_lock = threading.Lock()
@@ -59,6 +88,8 @@ class UnitySim(Node):
         self._ground_truth_lock = threading.Lock()
         self._ground_truth_pose = None
         self._ground_truth_twist = None
+        self._beam_lock = threading.Lock()
+        self._beam_distances = [0.0, 0.0, 0.0, 0.0]
 
         self._grpc_server = create_grpc_server(
             self._grpc_bind_address,
@@ -69,6 +100,8 @@ class UnitySim(Node):
             self._handle_dvl,
             self._remote_rate_hz,
             pose_callback=self._handle_ground_truth_pose,
+            sonar_callback=self._handle_sonar,
+            camera_callback=self._handle_camera,
         )
         self._grpc_server.start()
         self.get_logger().info(
@@ -138,6 +171,61 @@ class UnitySim(Node):
         with self._depth_lock:
             self._depth_m = max(0.0, depth)
 
+    def _make_camera_route(self, image_topic, info_topic, frame_id, horizontal_fov_deg):
+        return {
+            "image_pub": self.create_publisher(RosImage, image_topic, 10),
+            "info_pub": self.create_publisher(CameraInfo, info_topic, 10),
+            "frame_id": frame_id,
+            "horizontal_fov_deg": horizontal_fov_deg,
+        }
+
+    def _handle_camera(self, request):
+        route = self._camera_routes.get(request.address)
+        if route is None:
+            return
+
+        image = request.image
+        width = int(image.width)
+        height = int(image.height)
+        step = int(image.step)
+        if width <= 0 or height <= 0 or step <= 0 or len(image.data) < step * height:
+            return
+
+        stamp = self.get_clock().now().to_msg()
+        frame_id = route["frame_id"]
+
+        msg = RosImage()
+        msg.header.stamp = stamp
+        msg.header.frame_id = frame_id
+        msg.height = height
+        msg.width = width
+        msg.encoding = image.encoding
+        msg.is_bigendian = 1 if image.isBigEndian else 0
+        msg.step = step
+        msg.data = bytes(image.data[: step * height])
+
+        model = pinhole_model(width, height, route["horizontal_fov_deg"])
+        info = CameraInfo()
+        info.header.stamp = stamp
+        info.header.frame_id = frame_id
+        info.width = width
+        info.height = height
+        info.distortion_model = "plumb_bob"
+        info.d = list(model["d"])
+        info.k = [model["fx"], 0.0, model["cx"], 0.0, model["fy"], model["cy"], 0.0, 0.0, 1.0]
+        info.r = list(model["r"])
+        info.p = list(model["p"])
+
+        route["image_pub"].publish(msg)
+        route["info_pub"].publish(info)
+
+    def _handle_sonar(self, request):
+        if request.address != "ogopogo/dvl_beams":
+            return
+        distances = beam_distances_from_flu_points(request.data.points)
+        with self._beam_lock:
+            self._beam_distances = distances
+
     def _current_depth(self):
         with self._depth_lock:
             return self._depth_m
@@ -165,7 +253,8 @@ class UnitySim(Node):
         msg.pressure = pressure
 
         msg.figure_of_merit = 0.0
-        msg.beam_distances = flat_floor_beam_distances(depth, self._pool_floor_depth_m)
+        with self._beam_lock:
+            msg.beam_distances = list(self._beam_distances)
         msg.battery_voltage = self._battery_voltage_v
         msg.speed_of_sound = self._speed_of_sound_m_s
         msg.status = 0x000FFFFF

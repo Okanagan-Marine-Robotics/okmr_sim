@@ -4,10 +4,21 @@ import os
 import sys
 import time
 
-# MARUS currently ships pre-3.19-style generated protobuf Python. Pure-Python protobuf
-# keeps those files compatible with both older ROS system packages and newer protobuf releases.
-# The messages streamed here are small, so the pure-Python parser is not a meaningful cost.
-os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
+# MARUS ships pre-3.19-style generated protobuf Python. The apt python3-protobuf 4.x package
+# can still load those files with the fast cpp implementation; protobuf 5+ cannot. Prefer the
+# apt package explicitly because development images may also carry a newer pip-installed copy
+# in /usr/local, and the pure-Python fallback caps camera streams well below the target rate.
+_apt_dist_packages = "/usr/lib/python3/dist-packages"
+if os.path.isdir(os.path.join(_apt_dist_packages, "google", "protobuf")):
+    sys.path.insert(0, _apt_dist_packages)
+try:
+    from importlib.metadata import version as _package_version
+
+    _protobuf_major = int(_package_version("protobuf").split(".", 1)[0])
+except Exception:
+    _protobuf_major = 0
+if _protobuf_major >= 5:
+    os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
 from concurrent import futures
 
 MAX_MESSAGE_LENGTH = 100 * 1024 * 1024
@@ -46,11 +57,21 @@ class PingService(ping_pb2_grpc.PingServicer):
 
 
 class SensorStreamingService(sensor_streaming_pb2_grpc.SensorStreamingServicer):
-    def __init__(self, imu_callback=None, depth_callback=None, dvl_callback=None, pose_callback=None):
+    def __init__(
+        self,
+        imu_callback=None,
+        depth_callback=None,
+        dvl_callback=None,
+        pose_callback=None,
+        sonar_callback=None,
+        camera_callback=None,
+    ):
         self._imu_callback = imu_callback
         self._depth_callback = depth_callback
         self._dvl_callback = dvl_callback
         self._pose_callback = pose_callback
+        self._sonar_callback = sonar_callback
+        self._camera_callback = camera_callback
 
     def StreamImuSensor(self, request_iterator, context):
         for request in request_iterator:
@@ -74,6 +95,18 @@ class SensorStreamingService(sensor_streaming_pb2_grpc.SensorStreamingServicer):
         for request in request_iterator:
             if self._pose_callback is not None:
                 self._pose_callback(request)
+        return std_pb2.Empty()
+
+    def StreamSonarSensor(self, request_iterator, context):
+        for request in request_iterator:
+            if self._sonar_callback is not None:
+                self._sonar_callback(request)
+        return std_pb2.Empty()
+
+    def StreamCameraSensor(self, request_iterator, context):
+        for request in request_iterator:
+            if self._camera_callback is not None:
+                self._camera_callback(request)
         return std_pb2.Empty()
 
 
@@ -114,9 +147,11 @@ def create_grpc_server(
     dvl_callback,
     remote_rate_hz,
     pose_callback=None,
+    sonar_callback=None,
+    camera_callback=None,
 ):
     server = grpc.server(
-        futures.ThreadPoolExecutor(max_workers=16),
+        futures.ThreadPoolExecutor(max_workers=64),
         options=[
             ("grpc.max_send_message_length", MAX_MESSAGE_LENGTH),
             ("grpc.max_receive_message_length", MAX_MESSAGE_LENGTH),
@@ -124,7 +159,15 @@ def create_grpc_server(
     )
     ping_pb2_grpc.add_PingServicer_to_server(PingService(), server)
     sensor_streaming_pb2_grpc.add_SensorStreamingServicer_to_server(
-        SensorStreamingService(imu_callback, depth_callback, dvl_callback, pose_callback), server
+        SensorStreamingService(
+            imu_callback,
+            depth_callback,
+            dvl_callback,
+            pose_callback,
+            sonar_callback,
+            camera_callback,
+        ),
+        server
     )
     remote_control_pb2_grpc.add_RemoteControlServicer_to_server(
         RemoteControlService(command_provider, remote_rate_hz), server
