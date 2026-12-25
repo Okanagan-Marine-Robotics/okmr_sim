@@ -87,6 +87,15 @@ ros2 topic echo /dvl
 To command vertical thrust manually, publish eight Newton values in the normal order:
 `fli, fri, bli, bri, flo, fro, blo, bro`.
 
+## Headless check
+
+To exercise the scene without the Editor UI, start the ROS-side server and then run play mode in
+batch mode. It logs the vehicle pose once a second and exits after the given number of seconds:
+
+```bash
+/Applications/Unity/Hub/Editor/6000.5.11f1/Unity.app/Contents/MacOS/Unity   -batchmode   -projectPath ros2_ws/src/okmr_sim/unity/OgopogoSim   -executeMethod OkmrSim.EditorTools.OkmrPlayModeSmoke.Run   -okmrSmokeSeconds 30   -logFile /tmp/okmr_unity.log
+```
+
 ## Coordinate conventions
 
 Unity vehicle-body axes are x right, y up, z forward. ROS body axes are x forward, y left, z up.

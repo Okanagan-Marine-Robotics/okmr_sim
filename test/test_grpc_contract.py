@@ -39,6 +39,8 @@ def test_grpc_server_loopback():
     import remote_control_pb2_grpc
     import sensor_streaming_pb2
     import sensor_streaming_pb2_grpc
+    import std_pb2
+    import tf_pb2_grpc
 
     imu_messages = []
     depth_messages = []
@@ -67,6 +69,11 @@ def test_grpc_server_loopback():
         assert first.success
         assert list(first.pwm.data) == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
         responses.cancel()
+
+        frames = tf_pb2_grpc.TfStub(channel).StreamAllFrames(std_pb2.Empty())
+        with pytest.raises(grpc.FutureTimeoutError):
+            frames.result(timeout=0.5)
+        frames.cancel()
 
         sensors = sensor_streaming_pb2_grpc.SensorStreamingStub(channel)
         sensors.StreamImuSensor(iter([sensor_streaming_pb2.ImuStreamingRequest(address="ogopogo/front/imu")]), timeout=2.0)

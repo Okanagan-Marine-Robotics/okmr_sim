@@ -30,6 +30,7 @@ try:
     import remote_control_pb2_grpc
     import sensor_streaming_pb2_grpc
     import std_pb2
+    import tf_pb2_grpc
 except ImportError as exc:  # pragma: no cover - depends on ROS system packages
     raise RuntimeError(
         "okmr_sim requires python3-grpcio and python3-protobuf. "
@@ -83,6 +84,20 @@ class RemoteControlService(remote_control_pb2_grpc.RemoteControlServicer):
             time.sleep(self._period)
 
 
+class TfService(tf_pb2_grpc.TfServicer):
+    """Keeps MARUS's TF frame stream open without sending frames.
+
+    Unity's TfHandler reopens StreamAllFrames every rendered frame when the call fails,
+    which floods the Unity console. ROS static transforms stay the source of the TF tree.
+    """
+
+    def StreamAllFrames(self, request, context):
+        while context.is_active():
+            time.sleep(0.2)
+        return
+        yield  # pragma: no cover - marks this method as a response generator
+
+
 def create_grpc_server(bind_address, port, command_provider, imu_callback, depth_callback, dvl_callback, remote_rate_hz):
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=16),
@@ -98,6 +113,7 @@ def create_grpc_server(bind_address, port, command_provider, imu_callback, depth
     remote_control_pb2_grpc.add_RemoteControlServicer_to_server(
         RemoteControlService(command_provider, remote_rate_hz), server
     )
+    tf_pb2_grpc.add_TfServicer_to_server(TfService(), server)
     bound_port = server.add_insecure_port(f"{bind_address}:{int(port)}")
     if bound_port == 0:
         raise RuntimeError(f"Could not bind gRPC server to {bind_address}:{int(port)}")
