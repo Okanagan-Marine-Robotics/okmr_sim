@@ -45,6 +45,7 @@ def test_grpc_server_loopback():
     imu_messages = []
     depth_messages = []
     dvl_messages = []
+    pose_messages = []
     port = _unused_port()
     server = create_grpc_server(
         "127.0.0.1",
@@ -54,6 +55,7 @@ def test_grpc_server_loopback():
         depth_messages.append,
         dvl_messages.append,
         20.0,
+        pose_callback=pose_messages.append,
     )
     server.start()
     try:
@@ -79,8 +81,10 @@ def test_grpc_server_loopback():
         sensors.StreamImuSensor(iter([sensor_streaming_pb2.ImuStreamingRequest(address="ogopogo/front/imu")]), timeout=2.0)
         sensors.StreamDepthSensor(iter([sensor_streaming_pb2.DepthStreamingRequest(address="ogopogo/depth_raw")]), timeout=2.0)
         sensors.StreamDvlSensor(iter([sensor_streaming_pb2.DvlStreamingRequest(address="ogopogo/dvl_raw")]), timeout=2.0)
+        sensors.StreamPoseSensor(iter([sensor_streaming_pb2.PoseStreamingRequest(address="ogopogo/ground_truth_pose")]), timeout=2.0)
         assert len(imu_messages) == 1
         assert len(depth_messages) == 1
         assert len(dvl_messages) == 1
+        assert len(pose_messages) == 1
     finally:
         server.stop(grace=0.1)

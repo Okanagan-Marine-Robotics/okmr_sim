@@ -46,10 +46,11 @@ class PingService(ping_pb2_grpc.PingServicer):
 
 
 class SensorStreamingService(sensor_streaming_pb2_grpc.SensorStreamingServicer):
-    def __init__(self, imu_callback=None, depth_callback=None, dvl_callback=None):
+    def __init__(self, imu_callback=None, depth_callback=None, dvl_callback=None, pose_callback=None):
         self._imu_callback = imu_callback
         self._depth_callback = depth_callback
         self._dvl_callback = dvl_callback
+        self._pose_callback = pose_callback
 
     def StreamImuSensor(self, request_iterator, context):
         for request in request_iterator:
@@ -67,6 +68,12 @@ class SensorStreamingService(sensor_streaming_pb2_grpc.SensorStreamingServicer):
         for request in request_iterator:
             if self._dvl_callback is not None:
                 self._dvl_callback(request)
+        return std_pb2.Empty()
+
+    def StreamPoseSensor(self, request_iterator, context):
+        for request in request_iterator:
+            if self._pose_callback is not None:
+                self._pose_callback(request)
         return std_pb2.Empty()
 
 
@@ -98,7 +105,16 @@ class TfService(tf_pb2_grpc.TfServicer):
         yield  # pragma: no cover - marks this method as a response generator
 
 
-def create_grpc_server(bind_address, port, command_provider, imu_callback, depth_callback, dvl_callback, remote_rate_hz):
+def create_grpc_server(
+    bind_address,
+    port,
+    command_provider,
+    imu_callback,
+    depth_callback,
+    dvl_callback,
+    remote_rate_hz,
+    pose_callback=None,
+):
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=16),
         options=[
@@ -108,7 +124,7 @@ def create_grpc_server(bind_address, port, command_provider, imu_callback, depth
     )
     ping_pb2_grpc.add_PingServicer_to_server(PingService(), server)
     sensor_streaming_pb2_grpc.add_SensorStreamingServicer_to_server(
-        SensorStreamingService(imu_callback, depth_callback, dvl_callback), server
+        SensorStreamingService(imu_callback, depth_callback, dvl_callback, pose_callback), server
     )
     remote_control_pb2_grpc.add_RemoteControlServicer_to_server(
         RemoteControlService(command_provider, remote_rate_hz), server

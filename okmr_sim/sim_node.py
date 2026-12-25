@@ -5,6 +5,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import Vector3
+from nav_msgs.msg import Odometry
 from okmr_msgs.msg import Dvl, MotorThrust
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
@@ -12,6 +13,12 @@ from sensor_msgs.msg import FluidPressure, Imu
 
 from okmr_sim.dvl_assembler import flat_floor_beam_distances, pressure_dbar
 from okmr_sim.frame_conversions import body_flu_to_optical
+from okmr_sim.ground_truth import (
+    unity_body_angular_to_flu,
+    unity_body_linear_to_flu,
+    unity_quaternion_to_ros,
+    unity_world_to_ros_position,
+)
 from okmr_sim.grpc_server import create_grpc_server
 from okmr_sim.motor_thrust import validate_thrust_values, zero_thrust
 
@@ -41,6 +48,7 @@ class UnitySim(Node):
         imu_qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
         self._imu_pub = self.create_publisher(Imu, "/ogopogo/front/imu", imu_qos)
         self._dvl_pub = self.create_publisher(Dvl, "/dvl", 10)
+        self._ground_truth_pub = self.create_publisher(Odometry, "/okmr_sim/ground_truth", 10)
         self.create_subscription(MotorThrust, "/motor_thrust", self._on_thrust, 10)
 
         self._command_lock = threading.Lock()
@@ -48,6 +56,9 @@ class UnitySim(Node):
         self._last_command_time = None
         self._depth_lock = threading.Lock()
         self._depth_m = 0.0
+        self._ground_truth_lock = threading.Lock()
+        self._ground_truth_pose = None
+        self._ground_truth_twist = None
 
         self._grpc_server = create_grpc_server(
             self._grpc_bind_address,
@@ -57,6 +68,7 @@ class UnitySim(Node):
             self._handle_depth,
             self._handle_dvl,
             self._remote_rate_hz,
+            pose_callback=self._handle_ground_truth_pose,
         )
         self._grpc_server.start()
         self.get_logger().info(
@@ -131,6 +143,10 @@ class UnitySim(Node):
             return self._depth_m
 
     def _handle_dvl(self, request):
+        if request.address == "ogopogo/ground_truth_twist":
+            self._handle_ground_truth_twist(request)
+            return
+
         stamp = self.get_clock().now().to_msg()
         linear = request.data.twist.twist.linear
         depth = self._current_depth()
@@ -145,15 +161,74 @@ class UnitySim(Node):
         pressure.header.stamp = stamp
         pressure.header.frame_id = "dvl"
         pressure.fluid_pressure = float(pressure_dbar(depth))
-        pressure.variance = 0.0
+        pressure.variance = 0.001 * 0.001
         msg.pressure = pressure
 
         msg.figure_of_merit = 0.0
         msg.beam_distances = flat_floor_beam_distances(depth, self._pool_floor_depth_m)
         msg.battery_voltage = self._battery_voltage_v
         msg.speed_of_sound = self._speed_of_sound_m_s
-        msg.status = 1
+        msg.status = 0x000FFFFF
         self._dvl_pub.publish(msg)
+
+    def _handle_ground_truth_pose(self, request):
+        pose = request.data.pose.pose
+        with self._ground_truth_lock:
+            self._ground_truth_pose = pose
+            twist = self._ground_truth_twist
+        self._publish_ground_truth(pose, twist)
+
+    def _handle_ground_truth_twist(self, request):
+        with self._ground_truth_lock:
+            self._ground_truth_twist = request.data.twist.twist
+
+    def _publish_ground_truth(self, pose, twist):
+        if pose is None:
+            return
+
+        position = unity_world_to_ros_position(
+            pose.position.x,
+            pose.position.y,
+            pose.position.z,
+        )
+        orientation = unity_quaternion_to_ros(
+            pose.orientation.x,
+            pose.orientation.y,
+            pose.orientation.z,
+            pose.orientation.w,
+        )
+
+        msg = Odometry()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = "map"
+        msg.child_frame_id = "base_link"
+        msg.pose.pose.position.x = position[0]
+        msg.pose.pose.position.y = position[1]
+        msg.pose.pose.position.z = position[2]
+        msg.pose.pose.orientation.x = orientation[0]
+        msg.pose.pose.orientation.y = orientation[1]
+        msg.pose.pose.orientation.z = orientation[2]
+        msg.pose.pose.orientation.w = orientation[3]
+
+        if twist is not None:
+            linear = unity_body_linear_to_flu(
+                twist.linear.x,
+                twist.linear.y,
+                twist.linear.z,
+            )
+            angular = unity_body_angular_to_flu(
+                twist.angular.x,
+                twist.angular.y,
+                twist.angular.z,
+            )
+            msg.twist.twist.linear.x = linear[0]
+            msg.twist.twist.linear.y = linear[1]
+            msg.twist.twist.linear.z = linear[2]
+            msg.twist.twist.angular.x = angular[0]
+            msg.twist.twist.angular.y = angular[1]
+            msg.twist.twist.angular.z = angular[2]
+
+        self._ground_truth_pub.publish(msg)
 
 
 def main(args=None):

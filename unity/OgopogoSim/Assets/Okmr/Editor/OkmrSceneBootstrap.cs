@@ -205,6 +205,20 @@ namespace OkmrSim.EditorTools
             dvlGrpc.address = "ogopogo/dvl_raw";
             dvlGrpc.UpdateFrequency = 8.0f;
             RemoveTfStreamers(dvlGo);
+
+            var truthGo = new GameObject("Ground Truth");
+            truthGo.transform.SetParent(vehicle.transform, false);
+            var truth = truthGo.AddComponent<OkmrGroundTruthSensor>();
+            truth.body = body;
+            truth.frameId = "base_link";
+            truth.SampleFrequency = 50.0f;
+            var truthPose = truthGo.AddComponent<OkmrGroundTruthPoseGrpc>();
+            truthPose.address = "ogopogo/ground_truth_pose";
+            truthPose.UpdateFrequency = 50.0f;
+            var truthTwist = truthGo.AddComponent<OkmrGroundTruthTwistGrpc>();
+            truthTwist.address = "ogopogo/ground_truth_twist";
+            truthTwist.UpdateFrequency = 50.0f;
+            RemoveTfStreamers(truthGo);
         }
 
         private static void RemoveTfStreamers(GameObject target)
