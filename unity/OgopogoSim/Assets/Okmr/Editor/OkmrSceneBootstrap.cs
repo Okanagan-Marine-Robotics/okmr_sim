@@ -84,7 +84,6 @@ namespace OkmrSim.EditorTools
             cameraGo.transform.rotation = Quaternion.LookRotation(target - cameraGo.transform.position, Vector3.up);
             var camera = cameraGo.AddComponent<Camera>();
             camera.fieldOfView = 55.0f;
-            camera.enabled = false;
         }
 
         private static void CreatePool()

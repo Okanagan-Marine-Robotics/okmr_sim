@@ -10,7 +10,7 @@ ground-truth, and RealSense-style camera data.
 ## What is implemented
 
 - Unity rigidbody vehicle with collisions
-- simple fully-submerged buoyancy and hydrodynamic damping, with slight positive reserve buoyancy so the vehicle surfaces passively when thrust stops
+- waterline-aware buoyancy and hydrodynamic damping, with slight positive reserve buoyancy so the vehicle floats up and settles at the surface when thrust stops
 - eight Newton-commanded thrusters in Ogopogo `MotorThrust` order
 - MARUS-compatible gRPC transport, vendored and pinned
 - `/ogopogo/front/imu` as `sensor_msgs/Imu`
@@ -140,11 +140,16 @@ x right, y down, z forward.
 ## Current limitations
 
 - No water currents, waves, added mass, or full Fossen hydrodynamics yet.
-- Buoyancy does not vary with submergence at the waterline. The vehicle rises passively when
-  unpowered, but the model does not yet settle into a partially emerged floating equilibrium at
-  Unity `y=0`.
-- IMU orientation is marked unavailable with covariance `-1`; navigation currently uses acceleration
-  and angular velocity.
+- Buoyancy and hydrodynamic drag scale with the submerged fraction of the hull, so the vehicle
+  settles into a partially emerged floating equilibrium at the waterline instead of rising past
+  it. The immersion model treats the hull as a box and ignores waves and water surface tension.
+- IMU orientation is marked unavailable with covariance `-1`, matching the real RealSense IMU
+  which outputs only acceleration and angular velocity; navigation uses those.
+- MARUS has no scalar sonar or generic odometry transport, so ground-truth twist rides the DVL
+  twist stream under a distinct address (`ogopogo/ground_truth_twist`). It works, but a cleaner
+  upstream transport would be welcome.
+- DVL beams are raycasts against scene geometry; no-lock/dropout behaviour (e.g. Nortek -32.768)
+  is not yet modelled, so the beams always report a valid fix.
 - No lockstep `/clock` or `use_sim_time` integration yet.
 - Unity Editor validation is manual until CI has a Unity license/test runner setup.
 
