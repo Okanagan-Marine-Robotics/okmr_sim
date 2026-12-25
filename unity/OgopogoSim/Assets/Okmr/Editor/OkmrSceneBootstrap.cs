@@ -31,6 +31,7 @@ namespace OkmrSim.EditorTools
         private const float BottomMinDepthM = 0.07f;
         private const float BottomMaxDepthM = 2.0f;
         private const float BottomDepthNoiseCoefficient = 0.01f;
+        private const float NetPositiveBuoyancyFraction = 0.01f;
         private static readonly Color WaterColor = new Color(0.05f, 0.30f, 0.38f);
 
         [MenuItem("Okmr/Create Motion Test Scene")]
@@ -280,7 +281,8 @@ namespace OkmrSim.EditorTools
             visual.transform.localScale = collider.size;
 
             var dynamics = vehicle.AddComponent<UnderwaterDynamics>();
-            dynamics.displacedVolumeM3 = body.mass / dynamics.waterDensityKgPerM3;
+            // Realistic small AUVs carry slight reserve buoyancy so they surface passively when thrust stops.
+            dynamics.displacedVolumeM3 = (body.mass / dynamics.waterDensityKgPerM3) * (1.0f + NetPositiveBuoyancyFraction);
             dynamics.centerOfBuoyancyLocal = new Vector3(0.0f, 0.02f, 0.0f);
 
             var thrusterController = vehicle.AddComponent<OgopogoThrusterController>();
