@@ -46,6 +46,8 @@ namespace OkmrSim.EditorTools
 
             CreateLightingAndCamera();
             CreatePool();
+            CreateGate();
+            CreateObstacles();
             GameObject vehicle = CreateVehicle();
 
             EditorSceneManager.MarkSceneDirty(scene);
@@ -76,8 +78,8 @@ namespace OkmrSim.EditorTools
             RenderSettings.ambientLight = new Color(0.18f, 0.28f, 0.32f);
 
             var cameraGo = new GameObject("Scene Camera");
-            cameraGo.transform.position = new Vector3(3.0f, 0.8f, -4.0f);
-            Vector3 target = new Vector3(0.0f, -1.0f, 0.0f);
+            cameraGo.transform.position = new Vector3(6.0f, 1.8f, -8.5f);
+            Vector3 target = new Vector3(0.0f, -1.8f, 0.5f);
             cameraGo.transform.rotation = Quaternion.LookRotation(target - cameraGo.transform.position, Vector3.up);
             var camera = cameraGo.AddComponent<Camera>();
             camera.fieldOfView = 55.0f;
@@ -89,17 +91,19 @@ namespace OkmrSim.EditorTools
             Material floorMaterial = CreateMaterialAsset("PoolFloorSandy", new Color(0.68f, 0.57f, 0.35f));
             Material wallMaterial = CreateMaterialAsset("PoolWallLightBlue", new Color(0.45f, 0.72f, 0.85f));
 
+            // 14 x 14 m pool so every Stonefish simple.scn obstacle fits inside the walls.
+            // Floor top stays at y = -3.0 (Stonefish depth 3.0) and wall inner faces sit at +/-7 m.
             GameObject floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
             floor.name = "Pool Floor";
             floor.transform.position = new Vector3(0.0f, -3.1f, 0.0f);
-            floor.transform.localScale = new Vector3(8.0f, 0.2f, 8.0f);
+            floor.transform.localScale = new Vector3(14.0f, 0.2f, 14.0f);
             floor.GetComponent<Renderer>().sharedMaterial = floorMaterial;
             PoolWallMaterial = wallMaterial;
 
-            CreateWall("North Wall", new Vector3(0.0f, -1.5f, 4.0f), new Vector3(8.0f, 3.2f, 0.2f));
-            CreateWall("South Wall", new Vector3(0.0f, -1.5f, -4.0f), new Vector3(8.0f, 3.2f, 0.2f));
-            CreateWall("East Wall", new Vector3(4.0f, -1.5f, 0.0f), new Vector3(0.2f, 3.2f, 8.0f));
-            CreateWall("West Wall", new Vector3(-4.0f, -1.5f, 0.0f), new Vector3(0.2f, 3.2f, 8.0f));
+            CreateWall("North Wall", new Vector3(0.0f, -1.5f, 7.1f), new Vector3(14.4f, 3.2f, 0.2f));
+            CreateWall("South Wall", new Vector3(0.0f, -1.5f, -7.1f), new Vector3(14.4f, 3.2f, 0.2f));
+            CreateWall("East Wall", new Vector3(7.1f, -1.5f, 0.0f), new Vector3(0.2f, 3.2f, 14.4f));
+            CreateWall("West Wall", new Vector3(-7.1f, -1.5f, 0.0f), new Vector3(0.2f, 3.2f, 14.4f));
         }
 
         private static void CreateWall(string name, Vector3 position, Vector3 scale)
@@ -115,6 +119,117 @@ namespace OkmrSim.EditorTools
         }
 
         private static Material PoolWallMaterial;
+
+        // Stonefish simple.scn rebuild. Stonefish world is NED (x north, y east, z down);
+        // the conversion into this scene is unity_pos = (ned_y, -ned_z, ned_x), so Stonefish
+        // north becomes Unity +z (vehicle forward at spawn), east becomes Unity +x, and depth
+        // becomes negative Unity y. Box dimensions map axis-wise the same way:
+        // NED (dx, dy, dz) becomes Unity (dy, dz, dx). Yaw signs are flipped.
+
+        private static Vector3 NedToUnity(float nedX, float nedY, float nedZ)
+        {
+            return new Vector3(nedY, -nedZ, nedX);
+        }
+
+        private static void CreateGate()
+        {
+            Material red = CreateMaterialAsset("GateRed", new Color(1.0f, 0.0f, 0.0f));
+            Material black = CreateMaterialAsset("GateBlack", new Color(0.0f, 0.0f, 0.0f));
+            Material gray = CreateMaterialAsset("GateGray", new Color(0.3f, 0.3f, 0.3f));
+
+            // Gate at Stonefish (x=3.0, y=-1.0, z=2.0): dead ahead of the spawn, opening
+            // spanning Unity x in [-1, 2] at Unity z = 3.0, post tops at depth 2.0 (y=-2.0).
+            // Each post is a red 0.75 m box on top of a black 0.75 m box; the black bottoms
+            // reach depth 3.5 and are buried in the floor, as in the original scenario.
+            float gateZ = 3.0f;
+            float[] postX = { -1.0f, 2.0f };
+            for (int i = 0; i < postX.Length; i++)
+            {
+                CreateBox(
+                    $"Gate Post {i + 1} Red",
+                    new Vector3(postX[i], -2.375f, gateZ),
+                    new Vector3(0.1f, 0.75f, 0.1f),
+                    red
+                );
+                CreateBox(
+                    $"Gate Post {i + 1} Black",
+                    new Vector3(postX[i], -3.125f, gateZ),
+                    new Vector3(0.1f, 0.75f, 0.1f),
+                    black
+                );
+            }
+
+            // Crossbar across the posts at the vertical middle of the 1.5 m opening
+            // (opening spans depth 2.0..3.5, middle depth 2.75).
+            CreateBox(
+                "Gate Crossbar",
+                new Vector3(0.5f, -2.75f, gateZ),
+                new Vector3(3.0f, 0.1f, 0.1f),
+                gray
+            );
+
+            // Red middle bar at the width center, depth z + 0.8 = 2.8.
+            CreateBox(
+                "Gate Middle Bar",
+                new Vector3(0.5f, -2.8f, gateZ),
+                new Vector3(0.1f, 0.6f, 0.1f),
+                red
+            );
+        }
+
+        private static void CreateObstacles()
+        {
+            Material orange = CreateMaterialAsset("ObstacleOrange", new Color(1.0f, 0.06f, 0.0f));
+            Material sand = CreateMaterialAsset("BoulderSand", new Color(0.85f, 0.72f, 0.35f));
+
+            CreateObstacleSphere("Rock1", 0.3f, NedToUnity(2.4f, -1.7f, 2.7f), orange);
+            CreateObstacleSphere("Rock2", 0.25f, NedToUnity(-3.1f, 3.6f, 2.75f), orange);
+            CreateObstacleCylinder("Pipe1", 0.15f, 1.2f, NedToUnity(4.8f, -2.3f, 2.4f), orange);
+            CreateObstacleCylinder("Pipe2", 0.1f, 0.8f, NedToUnity(-1.9f, 4.7f, 2.6f), orange);
+            CreateObstacleBox("Crate1", new Vector3(0.5f, 0.4f, 0.5f), NedToUnity(0.7f, -4.5f, 2.8f), -0.5f, orange);
+            CreateObstacleBox("Crate2", new Vector3(0.6f, 0.3f, 0.8f), NedToUnity(-4.2f, 0.9f, 2.85f), 0.6f, orange);
+            CreateObstacleCylinder("Barrel", 0.2f, 0.6f, NedToUnity(3.5f, 2.1f, 2.7f), orange);
+            CreateObstacleSphere("Boulder1", 0.4f, NedToUnity(-2.6f, -1.8f, 2.6f), sand);
+            CreateObstacleSphere("SmallRock1", 0.15f, NedToUnity(1.2f, 4.1f, 2.85f), orange);
+            CreateObstacleSphere("SmallRock2", 0.12f, NedToUnity(-4.7f, -2.9f, 2.88f), orange);
+            CreateObstacleBox("Obstacle1", new Vector3(0.3f, 0.8f, 0.3f), NedToUnity(4.1f, 0.3f, 2.6f), -0.8f, orange);
+            CreateObstacleBox("Obstacle2", new Vector3(0.2f, 0.6f, 0.4f), NedToUnity(-0.4f, -3.2f, 2.7f), 0.3f, orange);
+        }
+
+        private static GameObject CreateBox(string name, Vector3 center, Vector3 size, Material material)
+        {
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            box.transform.position = center;
+            box.transform.localScale = size;
+            box.GetComponent<Renderer>().sharedMaterial = material;
+            return box;
+        }
+
+        private static void CreateObstacleSphere(string name, float radius, Vector3 center, Material material)
+        {
+            GameObject sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            sphere.name = name;
+            sphere.transform.position = center;
+            sphere.transform.localScale = Vector3.one * (radius * 2.0f);
+            sphere.GetComponent<Renderer>().sharedMaterial = material;
+        }
+
+        private static void CreateObstacleCylinder(string name, float radius, float height, Vector3 center, Material material)
+        {
+            // Unity's cylinder primitive is 1 m in diameter and 2 m tall before scaling, axis vertical.
+            GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cylinder.name = name;
+            cylinder.transform.position = center;
+            cylinder.transform.localScale = new Vector3(radius * 2.0f, height * 0.5f, radius * 2.0f);
+            cylinder.GetComponent<Renderer>().sharedMaterial = material;
+        }
+
+        private static void CreateObstacleBox(string name, Vector3 size, Vector3 center, float yawRad, Material material)
+        {
+            GameObject box = CreateBox(name, center, size, material);
+            box.transform.rotation = Quaternion.Euler(0.0f, yawRad * Mathf.Rad2Deg, 0.0f);
+        }
 
         private static Material CreateMaterialAsset(string name, Color color)
         {

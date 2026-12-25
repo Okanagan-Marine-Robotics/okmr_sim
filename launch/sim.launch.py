@@ -43,6 +43,55 @@ def generate_launch_description():
                 default_value="62.0",
                 description="Horizontal field of view of the simulated bottom camera",
             ),
+            # Camera frames. The simulated front camera sits 0.22 m ahead of base_link and the
+            # bottom camera sits slightly behind/below the origin, pitched 45 deg downward.
+            # Orientations are the ROS optical-frame convention (z forward, x right, y down)
+            # expressed in base_link FLU, verified so that optical z maps to base_link +x for the
+            # front camera and to (0.707, 0, -0.707) for the bottom camera.
+            Node(
+                package="tf2_ros",
+                executable="static_transform_publisher",
+                name="front_color_optical_frame_tf",
+                arguments=[
+                    "--x", "0.22", "--y", "0.0", "--z", "0.0",
+                    "--qx", "-0.5", "--qy", "0.5", "--qz", "-0.5", "--qw", "0.5",
+                    "--frame-id", "base_link",
+                    "--child-frame-id", "front_color_optical_frame",
+                ],
+            ),
+            Node(
+                package="tf2_ros",
+                executable="static_transform_publisher",
+                name="front_depth_optical_frame_tf",
+                arguments=[
+                    "--x", "0.22", "--y", "0.0", "--z", "0.0",
+                    "--qx", "-0.5", "--qy", "0.5", "--qz", "-0.5", "--qw", "0.5",
+                    "--frame-id", "base_link",
+                    "--child-frame-id", "front_depth_optical_frame",
+                ],
+            ),
+            Node(
+                package="tf2_ros",
+                executable="static_transform_publisher",
+                name="bottom_color_optical_frame_tf",
+                arguments=[
+                    "--x", "-0.025", "--y", "0.0", "--z", "-0.05",
+                    "--qx", "-0.6532815", "--qy", "0.6532815", "--qz", "-0.2705981", "--qw", "0.2705981",
+                    "--frame-id", "base_link",
+                    "--child-frame-id", "bottom_color_optical_frame",
+                ],
+            ),
+            Node(
+                package="tf2_ros",
+                executable="static_transform_publisher",
+                name="bottom_depth_optical_frame_tf",
+                arguments=[
+                    "--x", "-0.025", "--y", "0.0", "--z", "-0.05",
+                    "--qx", "-0.6532815", "--qy", "0.6532815", "--qz", "-0.2705981", "--qw", "0.2705981",
+                    "--frame-id", "base_link",
+                    "--child-frame-id", "bottom_depth_optical_frame",
+                ],
+            ),
             Node(
                 package="okmr_sim",
                 executable="sim_node",

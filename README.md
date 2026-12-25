@@ -21,6 +21,11 @@ ground-truth, and RealSense-style camera data.
 
 The first version deliberately does not stream Unity TF. The existing static transforms in
 `okmr_navigation` remain the source of the `front_imu_optical_frame`, `base_link`, and `dvl` tree.
+`sim.launch.py` additionally publishes static transforms from `base_link` to the four camera
+optical frames (`front_color_optical_frame`, `front_depth_optical_frame`,
+`bottom_color_optical_frame`, `bottom_depth_optical_frame`). The front cameras sit 0.22 m ahead
+of `base_link` looking forward; the bottom cameras sit slightly behind and below the origin,
+pitched 45 deg downward, matching the camera mounts in the Unity scene.
 
 ## Prerequisites
 
@@ -67,7 +72,9 @@ Alternatively, from a terminal:
 ```
 
 The generated scene is `Assets/Okmr/Scenes/MotionTest.unity`. It contains a greybox Ogopogo,
-pool floor and walls, a ROS connection object, IMU/depth/DVL streaming components,
+a 14 x 14 m pool with floor and walls, a rebuild of the Stonefish `simple.scn` contents
+(red/black gate ahead of the spawn plus orange rocks, pipes, crates, a barrel, and other
+obstacles resting on the floor), a ROS connection object, IMU/depth/DVL streaming components,
 front and bottom cameras, ground-truth streaming, and eight thrusters.
 
 ## Run
@@ -81,6 +88,25 @@ ros2 launch okmr_sim sim.launch.py
 Then press Play in the Unity scene. On macOS with ROS inside Docker or a devcontainer, the container
 must publish or forward port `30052`. The Unity `ROS Connection` object currently targets
 `127.0.0.1:30052`.
+
+Launch arguments (all optional, shown with defaults):
+
+```bash
+ros2 launch okmr_sim sim.launch.py \
+  grpc_bind_address:=0.0.0.0 \
+  grpc_port:=30052 \
+  vehicle_name:=ogopogo \
+  remote_control_rate_hz:=50.0 \
+  command_timeout_s:=1.0 \
+  front_hfov_deg:=62.0 \
+  bottom_hfov_deg:=62.0
+```
+
+`front_hfov_deg` and `bottom_hfov_deg` set the horizontal field of view used for the published
+`camera_info` intrinsics of the front and bottom cameras. Keep them in sync with the Unity-side
+camera field of view (62 deg horizontal at 640 x 480 in the generated scene) if you change it.
+Image resolution is not configurable end to end yet: the Unity cameras render at a fixed
+640 x 480, so only the horizontal field of view can be tuned from the launch file.
 
 Useful checks:
 
